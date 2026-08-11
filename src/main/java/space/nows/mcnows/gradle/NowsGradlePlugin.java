@@ -4,7 +4,10 @@ import org.gradle.api.Plugin;
 import org.gradle.api.Project;
 import org.gradle.api.artifacts.repositories.MavenArtifactRepository;
 import org.gradle.api.plugins.JavaPlugin;
+import org.gradle.language.jvm.tasks.ProcessResources;
 import org.gradle.api.tasks.compile.JavaCompile;
+
+import java.util.Map;
 
 /**
  * Keeps Minecraft/Gradle churn outside the loader core.
@@ -14,11 +17,14 @@ import org.gradle.api.tasks.compile.JavaCompile;
  * so Gradle changes never require changing nows-core.</p>
  */
 public final class NowsGradlePlugin implements Plugin<Project> {
-    private static final String GEB_CORE = "foo.zaaarf.geb:core:0.5.4";
-    private static final String GEB_PROCESSOR = "foo.zaaarf.geb:processor:0.4.9";
-    private static final String NETTY_BUFFER = "io.netty:netty-buffer:4.2.15.Final";
-    private static final String MIXIN = "org.spongepowered:mixin:0.8.7";
-    private static final String MOSHI = "com.squareup.moshi:moshi:1.15.2";
+    private static final String GEB_CORE = "foo.zaaarf.geb:core:" + NowsGradlePluginDefaults.gebCoreVersion();
+    private static final String GEB_PROCESSOR = "foo.zaaarf.geb:processor:" + NowsGradlePluginDefaults.gebProcessorVersion();
+    private static final String NETTY_BUFFER = "io.netty:netty-buffer:" + NowsGradlePluginDefaults.nettyVersion();
+    private static final String MIXIN = "org.spongepowered:mixin:" + NowsGradlePluginDefaults.mixinVersion();
+    private static final String MOSHI = "com.squareup.moshi:moshi:" + NowsGradlePluginDefaults.moshiVersion();
+    private static final String BRIGADIER = "com.mojang:brigadier:" + NowsGradlePluginDefaults.brigadierVersion();
+    private static final String DATAFIXERUPPER = "com.mojang:datafixerupper:" + NowsGradlePluginDefaults.datafixerupperVersion();
+    private static final String FASTUTIL = "it.unimi.dsi:fastutil:" + NowsGradlePluginDefaults.fastutilVersion();
     private static final String GSON = "com.google.code.gson:gson:2.14.0";
     private static final String GUAVA = "com.google.guava:guava:33.4.8-jre";
     private static final String ASM = "org.ow2.asm:asm:9.8";
@@ -29,8 +35,9 @@ public final class NowsGradlePlugin implements Plugin<Project> {
     @Override
     public void apply(Project project) {
         NowsExtension extension = project.getExtensions().create("nows", NowsExtension.class);
+        project.getPluginManager().apply(JavaPlugin.class);
 
-        ensureRepository(project, "Nows", "https://nows.space/maven/releases");
+        ensureRepository(project, "Nows", "https://files.nows.space/maven");
         ensureRepository(project, "SpongePowered", "https://repo.spongepowered.org/repository/maven-public/");
         project.getRepositories().mavenCentral();
 
@@ -49,26 +56,52 @@ public final class NowsGradlePlugin implements Plugin<Project> {
                     prepare.flatMap(PrepareMinecraftTask::getDevelopmentClientJar)));
 
             project.getTasks().withType(JavaCompile.class).configureEach(task -> task.dependsOn(prepare));
+            project.getTasks().withType(JavaCompile.class).configureEach(task -> task.getOptions().setEncoding("UTF-8"));
+            project.getTasks().withType(ProcessResources.class).configureEach(task -> {
+                task.getInputs().property("nowsVersion", extension.getNowsVersion());
+                task.getInputs().property("minecraftVersion", extension.getMinecraftVersion());
+                task.filesMatching("nows.mod.kdl", details -> {
+                    if (extension.getExpandNowsModMetadata().get()) {
+                        details.expand(Map.of(
+                                "nowsVersion", extension.getNowsVersion().get(),
+                                "minecraftVersion", extension.getMinecraftVersion().get()
+                        ));
+                    }
+                });
+            });
 
             project.afterEvaluate(p -> {
-                Project core = p.findProject(":core");
-                p.getDependencies().add("compileOnly", core != null
-                        ? core
-                        : "space.nows.mcnows:nows-core:" + extension.getNowsVersion().get());
+                addNowsDependency(p, extension, "compileOnly", ":core", "nows-core");
+                if (extension.getAddMinecraftAdapter().get()) {
+                    addNowsDependency(p, extension, "compileOnly",
+                            ":mc:" + extension.getMinecraftVersion().get(),
+                            "nows-mc-" + extension.getMinecraftVersion().get());
+                }
                 p.getDependencies().add("compileOnly", MOSHI);
+                if (extension.getAddMinecraftLibraries().get()) {
+                    p.getDependencies().add("compileOnly", BRIGADIER);
+                    p.getDependencies().add("compileOnly", DATAFIXERUPPER);
+                    p.getDependencies().add("compileOnly", FASTUTIL);
+                }
+
+                if (extension.getAddKdl().get()) {
+                    addNowsDependency(p, extension, "compileOnly", ":integrations:kdl", "nows-integration-kdl");
+                }
 
                 if (extension.getAddGeb().get()) {
+                    addNowsDependency(p, extension, "compileOnly", ":integrations:geb", "nows-integration-geb");
                     p.getDependencies().add("compileOnly", GEB_CORE);
                     p.getDependencies().add("annotationProcessor", GEB_PROCESSOR);
                 }
+                if (extension.getAddLogging().get()) {
+                    addNowsDependency(p, extension, "compileOnly", ":integrations:logging", "nows-integration-logging");
+                }
                 if (extension.getAddNetwork().get()) {
-                    Project network = p.findProject(":integrations:network");
-                    p.getDependencies().add("compileOnly", network != null
-                            ? network
-                            : "space.nows.mcnows:nows-integration-network:" + extension.getNowsVersion().get());
+                    addNowsDependency(p, extension, "compileOnly", ":integrations:network", "nows-integration-network");
                     p.getDependencies().add("compileOnly", NETTY_BUFFER);
                 }
                 if (extension.getAddMixin().get()) {
+                    addNowsDependency(p, extension, "compileOnly", ":integrations:mixin", "nows-integration-mixin");
                     p.getDependencies().add("compileOnly", MIXIN);
                     p.getDependencies().add("annotationProcessor", MIXIN);
                     p.getDependencies().add("annotationProcessor", GSON);
@@ -99,5 +132,18 @@ public final class NowsGradlePlugin implements Plugin<Project> {
                 repo.setUrl(url);
             });
         }
+    }
+
+    private static void addNowsDependency(
+            Project project,
+            NowsExtension extension,
+            String configuration,
+            String projectPath,
+            String artifactId
+    ) {
+        Project local = project.findProject(projectPath);
+        project.getDependencies().add(configuration, local != null
+                ? local
+                : "space.nows.mcnows:" + artifactId + ":" + extension.getNowsVersion().get());
     }
 }

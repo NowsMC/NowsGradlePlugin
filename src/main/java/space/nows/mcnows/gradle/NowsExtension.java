@@ -11,9 +11,14 @@ public abstract class NowsExtension {
     private final Property<String> minecraftVersion;
     private final Property<String> nowsVersion;
     private final Property<Boolean> officialMappings;
+    private final Property<Boolean> addMinecraftAdapter;
+    private final Property<Boolean> addMinecraftLibraries;
+    private final Property<Boolean> addKdl;
     private final Property<Boolean> addGeb;
+    private final Property<Boolean> addLogging;
     private final Property<Boolean> addNetwork;
     private final Property<Boolean> addMixin;
+    private final Property<Boolean> expandNowsModMetadata;
     private final RegularFileProperty developmentClientJar;
 
     @Inject
@@ -21,17 +26,27 @@ public abstract class NowsExtension {
         minecraftVersion = objects.property(String.class).convention("26.2");
         nowsVersion = objects.property(String.class).convention(NowsGradlePluginDefaults.nowsVersion());
         officialMappings = objects.property(Boolean.class).convention(true);
+        addMinecraftAdapter = objects.property(Boolean.class).convention(true);
+        addMinecraftLibraries = objects.property(Boolean.class).convention(true);
+        addKdl = objects.property(Boolean.class).convention(true);
         addGeb = objects.property(Boolean.class).convention(true);
+        addLogging = objects.property(Boolean.class).convention(true);
         addNetwork = objects.property(Boolean.class).convention(true);
         addMixin = objects.property(Boolean.class).convention(true);
+        expandNowsModMetadata = objects.property(Boolean.class).convention(true);
         developmentClientJar = objects.fileProperty();
     }
 
     public Property<String> getMinecraftVersion() { return minecraftVersion; }
     public Property<String> getNowsVersion() { return nowsVersion; }
     public Property<Boolean> getOfficialMappings() { return officialMappings; }
+    public Property<Boolean> getAddMinecraftAdapter() { return addMinecraftAdapter; }
+    public Property<Boolean> getAddMinecraftLibraries() { return addMinecraftLibraries; }
+    public Property<Boolean> getAddKdl() { return addKdl; }
     public Property<Boolean> getAddGeb() { return addGeb; }
+    public Property<Boolean> getAddLogging() { return addLogging; }
     public Property<Boolean> getAddNetwork() { return addNetwork; }
     public Property<Boolean> getAddMixin() { return addMixin; }
+    public Property<Boolean> getExpandNowsModMetadata() { return expandNowsModMetadata; }
     public RegularFileProperty getDevelopmentClientJar() { return developmentClientJar; }
 }

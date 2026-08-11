@@ -17,9 +17,10 @@ It currently provides:
 - legacy runtime-name -> official-Mojang-name remapping through Nows' own ProGuard-mapping parser and ASM remapper;
 - automatic development Minecraft `compileOnly` classpath;
 - Nows core API dependency;
-- optional GEB compile/annotation-processor setup;
-- optional Nows network API dependency;
-- optional Mixin compile/annotation-processor setup.
+- matching `nows-mc-<minecraft-version>` adapter dependency;
+- default KDL, logging, GEB, network and Mixin compile-time wiring;
+- default Minecraft-owned compile libraries used by Nows APIs;
+- `nows.mod.kdl` expansion for `${nowsVersion}` and `${minecraftVersion}`.
 
 Example:
 
@@ -31,10 +32,32 @@ plugins {
 nows {
     minecraftVersion.set("26.2")
     nowsVersion.set("0.4.0")
-    officialMappings.set(true)
+}
+```
+
+Applying the Nows plugin also applies Gradle's Java plugin and sets Java
+compilation to UTF-8.
+
+The defaults are intentionally batteries-included. Turn pieces off only when a
+mod does not use them:
+
+```kotlin
+nows {
+    addKdl.set(false)
+    addGeb.set(false)
+    addLogging.set(false)
+    addNetwork.set(false)
+    addMixin.set(false)
+    addMinecraftAdapter.set(false)
+    addMinecraftLibraries.set(false)
+    expandNowsModMetadata.set(false)
+}
+```
+
+For a custom prepared Minecraft JAR:
+
+```kotlin
+nows {
     developmentClientJar.set(layout.projectDirectory.file(".nows/minecraft/26.2/client-dev.jar"))
-    addGeb.set(true)
-    addNetwork.set(true)
-    addMixin.set(true)
 }
 ```

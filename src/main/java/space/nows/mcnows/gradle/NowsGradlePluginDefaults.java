@@ -9,6 +9,42 @@ final class NowsGradlePluginDefaults {
     }
 
     static String nowsVersion() {
+        return property("nows.version", "development");
+    }
+
+    static String gebCoreVersion() {
+        return property("geb.core.version", "0.5.4");
+    }
+
+    static String gebProcessorVersion() {
+        return property("geb.processor.version", "0.4.9");
+    }
+
+    static String nettyVersion() {
+        return property("netty.version", "4.2.15.Final");
+    }
+
+    static String mixinVersion() {
+        return property("mixin.version", "0.8.7");
+    }
+
+    static String moshiVersion() {
+        return property("moshi.version", "1.15.2");
+    }
+
+    static String brigadierVersion() {
+        return property("brigadier.version", "1.3.10");
+    }
+
+    static String datafixerupperVersion() {
+        return property("datafixerupper.version", "10.0.21");
+    }
+
+    static String fastutilVersion() {
+        return property("fastutil.version", "8.5.18");
+    }
+
+    private static String property(String key, String fallback) {
         Properties defaults = new Properties();
         try (InputStream input = NowsGradlePluginDefaults.class.getResourceAsStream(
                 "/META-INF/nows/gradle-plugin/defaults.properties")) {
@@ -16,8 +52,8 @@ final class NowsGradlePluginDefaults {
                 defaults.load(input);
             }
         } catch (IOException ignored) {
-            return "development";
+            return fallback;
         }
-        return defaults.getProperty("nows.version", "development").trim();
+        return defaults.getProperty(key, fallback).trim();
     }
 }
