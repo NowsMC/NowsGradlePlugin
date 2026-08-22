@@ -19,9 +19,13 @@ repositories {
 }
 
 dependencies {
+    val rootRemapper = rootProject.findProject(":repos:NowsRemapper")
+    if (rootRemapper != null) {
+        implementation(rootRemapper)
+    } else {
+        implementation("space.nows.mcnows:nows-remapper:${nowsVersion.get()}")
+    }
     implementation("com.google.code.gson:gson:2.14.0")
-    implementation("org.ow2.asm:asm:9.8")
-    implementation("org.ow2.asm:asm-commons:9.8")
 }
 
 val pluginDefaultsDir = layout.buildDirectory.dir("generated/plugin-defaults")
