@@ -29,7 +29,7 @@ Example:
 
 ```kotlin
 plugins {
-    id("space.nows.gradle") version "0.8.0"
+    id("space.nows.gradle") version "0.9.0"
 }
 
 group = "com.example.mymod"
@@ -42,7 +42,7 @@ automatically when present:
 
 ```properties
 minecraft_version=26.2
-nows_version=0.8.0
+nows_version=0.9.0
 
 mod_id=my_mod
 mod_name=My Mod
@@ -61,7 +61,7 @@ Override values directly when a build needs to be explicit:
 ```kotlin
 nows {
     minecraftVersion.set("26.2")
-    nowsVersion.set("0.8.0")
+    nowsVersion.set("0.9.0")
     modId.set("my_mod")
 }
 ```
