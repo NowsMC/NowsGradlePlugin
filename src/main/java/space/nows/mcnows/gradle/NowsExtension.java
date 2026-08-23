@@ -16,6 +16,7 @@
 
 package space.nows.mcnows.gradle;
 
+import org.gradle.api.file.DirectoryProperty;
 import org.gradle.api.file.RegularFileProperty;
 import org.gradle.api.model.ObjectFactory;
 import org.gradle.api.provider.Property;
@@ -35,7 +36,19 @@ public abstract class NowsExtension {
     private final Property<Boolean> addNetwork;
     private final Property<Boolean> addMixin;
     private final Property<Boolean> expandNowsModMetadata;
+    private final Property<Integer> javaRelease;
+    private final Property<String> modId;
+    private final Property<String> modName;
+    private final Property<String> modVersion;
+    private final Property<String> modDescription;
+    private final Property<String> modAuthor;
+    private final Property<String> modLicense;
+    private final Property<String> modIcon;
+    private final Property<String> modHomepage;
+    private final Property<String> modSources;
+    private final Property<String> modIssues;
     private final RegularFileProperty developmentClientJar;
+    private final DirectoryProperty minecraftModsDirectory;
 
     @Inject
     public NowsExtension(ObjectFactory objects) {
@@ -50,7 +63,19 @@ public abstract class NowsExtension {
         addNetwork = objects.property(Boolean.class).convention(true);
         addMixin = objects.property(Boolean.class).convention(true);
         expandNowsModMetadata = objects.property(Boolean.class).convention(true);
+        javaRelease = objects.property(Integer.class);
+        modId = objects.property(String.class);
+        modName = objects.property(String.class);
+        modVersion = objects.property(String.class);
+        modDescription = objects.property(String.class);
+        modAuthor = objects.property(String.class);
+        modLicense = objects.property(String.class);
+        modIcon = objects.property(String.class);
+        modHomepage = objects.property(String.class);
+        modSources = objects.property(String.class);
+        modIssues = objects.property(String.class);
         developmentClientJar = objects.fileProperty();
+        minecraftModsDirectory = objects.directoryProperty();
     }
 
     public Property<String> getMinecraftVersion() { return minecraftVersion; }
@@ -64,5 +89,17 @@ public abstract class NowsExtension {
     public Property<Boolean> getAddNetwork() { return addNetwork; }
     public Property<Boolean> getAddMixin() { return addMixin; }
     public Property<Boolean> getExpandNowsModMetadata() { return expandNowsModMetadata; }
+    public Property<Integer> getJavaRelease() { return javaRelease; }
+    public Property<String> getModId() { return modId; }
+    public Property<String> getModName() { return modName; }
+    public Property<String> getModVersion() { return modVersion; }
+    public Property<String> getModDescription() { return modDescription; }
+    public Property<String> getModAuthor() { return modAuthor; }
+    public Property<String> getModLicense() { return modLicense; }
+    public Property<String> getModIcon() { return modIcon; }
+    public Property<String> getModHomepage() { return modHomepage; }
+    public Property<String> getModSources() { return modSources; }
+    public Property<String> getModIssues() { return modIssues; }
     public RegularFileProperty getDevelopmentClientJar() { return developmentClientJar; }
+    public DirectoryProperty getMinecraftModsDirectory() { return minecraftModsDirectory; }
 }

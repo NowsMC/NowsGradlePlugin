@@ -19,10 +19,18 @@ package space.nows.mcnows.gradle;
 import org.gradle.api.Plugin;
 import org.gradle.api.Project;
 import org.gradle.api.artifacts.repositories.MavenArtifactRepository;
+import org.gradle.api.file.Directory;
 import org.gradle.api.plugins.JavaPlugin;
+import org.gradle.api.plugins.JavaPluginExtension;
+import org.gradle.api.provider.Provider;
+import org.gradle.api.tasks.Copy;
+import org.gradle.api.tasks.bundling.Jar;
 import org.gradle.language.jvm.tasks.ProcessResources;
 import org.gradle.api.tasks.compile.JavaCompile;
+import org.gradle.jvm.toolchain.JavaLanguageVersion;
 
+import java.io.File;
+import java.util.HashMap;
 import java.util.Map;
 
 /**
@@ -51,6 +59,7 @@ public final class NowsGradlePlugin implements Plugin<Project> {
     @Override
     public void apply(Project project) {
         NowsExtension extension = project.getExtensions().create("nows", NowsExtension.class);
+        configureConventions(project, extension);
         project.getPluginManager().apply(JavaPlugin.class);
 
         ensureRepository(project, "Nows", "https://files.nows.space/maven");
@@ -73,17 +82,30 @@ public final class NowsGradlePlugin implements Plugin<Project> {
 
             project.getTasks().withType(JavaCompile.class).configureEach(task -> task.dependsOn(prepare));
             project.getTasks().withType(JavaCompile.class).configureEach(task -> task.getOptions().setEncoding("UTF-8"));
+            project.getExtensions().configure(JavaPluginExtension.class, java -> {
+                java.getToolchain().getLanguageVersion().set(extension.getJavaRelease().map(JavaLanguageVersion::of));
+                java.withSourcesJar();
+            });
+            project.getTasks().withType(JavaCompile.class).configureEach(task ->
+                    task.getOptions().getRelease().set(extension.getJavaRelease()));
+            project.getTasks().named(JavaPlugin.JAR_TASK_NAME, Jar.class).configure(task ->
+                    task.getArchiveBaseName().set(extension.getModId()));
             project.getTasks().withType(ProcessResources.class).configureEach(task -> {
                 task.getInputs().property("nowsVersion", extension.getNowsVersion());
                 task.getInputs().property("minecraftVersion", extension.getMinecraftVersion());
+                metadataInputs(extension).forEach(task.getInputs()::property);
                 task.filesMatching("nows.mod.kdl", details -> {
                     if (extension.getExpandNowsModMetadata().get()) {
-                        details.expand(Map.of(
-                                "nowsVersion", extension.getNowsVersion().get(),
-                                "minecraftVersion", extension.getMinecraftVersion().get()
-                        ));
+                        details.expand(metadataValues(extension));
                     }
                 });
+            });
+            project.getTasks().register("installMod", Copy.class, task -> {
+                task.setGroup("nows");
+                task.setDescription("Builds the mod jar and copies it to the Minecraft mods directory.");
+                task.dependsOn(JavaPlugin.JAR_TASK_NAME);
+                task.from(project.getTasks().named(JavaPlugin.JAR_TASK_NAME, Jar.class));
+                task.into(extension.getMinecraftModsDirectory());
             });
 
             project.afterEvaluate(p -> {
@@ -129,6 +151,115 @@ public final class NowsGradlePlugin implements Plugin<Project> {
                 }
             });
         });
+    }
+
+    private static void configureConventions(Project project, NowsExtension extension) {
+        extension.getMinecraftVersion().convention(project.getProviders().gradleProperty("minecraft_version").orElse("26.2"));
+        extension.getNowsVersion().convention(project.getProviders().gradleProperty("nows_version")
+                .orElse(NowsGradlePluginDefaults.nowsVersion()));
+        extension.getJavaRelease().convention(extension.getMinecraftVersion().map(NowsGradlePlugin::minecraftJavaRelease));
+        extension.getModId().convention(project.getProviders().gradleProperty("mod_id")
+                .orElse(project.provider(() -> normalizeModId(project.getName()))));
+        extension.getModName().convention(project.getProviders().gradleProperty("mod_name")
+                .orElse(project.provider(() -> humanizeModName(extension.getModId().get()))));
+        extension.getModVersion().convention(project.getProviders().gradleProperty("mod_version")
+                .orElse(project.provider(() -> project.getVersion().toString())));
+        extension.getModDescription().convention(project.getProviders().gradleProperty("mod_description")
+                .orElse(project.provider(() -> extension.getModName().get() + " generated Nows mod.")));
+        extension.getModAuthor().convention(project.getProviders().gradleProperty("mod_author").orElse(""));
+        extension.getModLicense().convention(project.getProviders().gradleProperty("mod_license").orElse("Apache-2.0"));
+        extension.getModIcon().convention(project.getProviders().gradleProperty("mod_icon").orElse(""));
+        extension.getModHomepage().convention(project.getProviders().gradleProperty("mod_homepage").orElse(""));
+        extension.getModSources().convention(project.getProviders().gradleProperty("mod_sources").orElse(""));
+        extension.getModIssues().convention(project.getProviders().gradleProperty("mod_issues").orElse(""));
+
+        Provider<File> defaultModsDirectory = project.getProviders().gradleProperty("minecraft_mods_dir")
+                .map(File::new)
+                .orElse(project.provider(() -> defaultMinecraftModsDirectory()));
+        Provider<Directory> defaultModsDirectoryProvider = project.getLayout().dir(defaultModsDirectory);
+        extension.getMinecraftModsDirectory().convention(defaultModsDirectoryProvider);
+    }
+
+    private static Map<String, Provider<?>> metadataInputs(NowsExtension extension) {
+        Map<String, Provider<?>> inputs = new HashMap<>();
+        inputs.put("modId", extension.getModId());
+        inputs.put("modName", extension.getModName());
+        inputs.put("modVersion", extension.getModVersion());
+        inputs.put("modDescription", extension.getModDescription());
+        inputs.put("modAuthor", extension.getModAuthor());
+        inputs.put("modLicense", extension.getModLicense());
+        inputs.put("modIcon", extension.getModIcon());
+        inputs.put("modHomepage", extension.getModHomepage());
+        inputs.put("modSources", extension.getModSources());
+        inputs.put("modIssues", extension.getModIssues());
+        return inputs;
+    }
+
+    private static Map<String, String> metadataValues(NowsExtension extension) {
+        Map<String, String> values = new HashMap<>();
+        values.put("minecraftVersion", extension.getMinecraftVersion().get());
+        values.put("nowsVersion", extension.getNowsVersion().get());
+        values.put("modId", extension.getModId().get());
+        values.put("modName", extension.getModName().get());
+        values.put("modVersion", extension.getModVersion().get());
+        values.put("modDescription", extension.getModDescription().get());
+        values.put("modAuthor", extension.getModAuthor().get());
+        values.put("modLicense", extension.getModLicense().get());
+        values.put("modIcon", extension.getModIcon().get());
+        values.put("modHomepage", extension.getModHomepage().get());
+        values.put("modSources", extension.getModSources().get());
+        values.put("modIssues", extension.getModIssues().get());
+        return values;
+    }
+
+    private static int minecraftJavaRelease(String minecraftVersion) {
+        if (minecraftVersion.startsWith("26.")) {
+            return 25;
+        }
+        if (minecraftVersion.startsWith("1.21.") || minecraftVersion.equals("1.20.6")) {
+            return 21;
+        }
+        return 17;
+    }
+
+    private static File defaultMinecraftModsDirectory() {
+        String os = System.getProperty("os.name").toLowerCase();
+        String home = System.getProperty("user.home");
+        if (os.contains("win")) {
+            String appData = System.getenv("APPDATA");
+            return new File((appData == null || appData.isBlank())
+                    ? home + "/AppData/Roaming/.minecraft/mods"
+                    : appData + "/.minecraft/mods");
+        }
+        if (os.contains("mac")) {
+            return new File(home + "/Library/Application Support/minecraft/mods");
+        }
+        return new File(home + "/.minecraft/mods");
+    }
+
+    private static String normalizeModId(String value) {
+        String normalized = value.trim()
+                .toLowerCase()
+                .replaceAll("[^a-z0-9_-]+", "_")
+                .replaceAll("_+", "_")
+                .replaceAll("^[^a-z]+", "")
+                .replaceAll("_+$", "");
+        return normalized.isBlank() ? "my_mod" : normalized;
+    }
+
+    private static String humanizeModName(String modId) {
+        String[] parts = modId.replace('-', '_').split("_+");
+        StringBuilder name = new StringBuilder();
+        for (String part : parts) {
+            if (part.isBlank()) {
+                continue;
+            }
+            if (!name.isEmpty()) {
+                name.append(' ');
+            }
+            name.append(Character.toUpperCase(part.charAt(0))).append(part.substring(1));
+        }
+        return name.isEmpty() ? "My Mod" : name.toString();
     }
 
     private static void ensureRepository(Project project, String name, String url) {
