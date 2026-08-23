@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package space.nows.mcnows.gradle;
+package space.nows.gradle;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -26,7 +26,7 @@ import org.gradle.api.tasks.Input;
 import org.gradle.api.tasks.OutputDirectory;
 import org.gradle.api.tasks.OutputFile;
 import org.gradle.api.tasks.TaskAction;
-import space.nows.mcnows.remap.MinecraftJarRemapper;
+import space.nows.remap.MinecraftJarRemapper;
 
 import java.io.IOException;
 import java.io.InputStream;

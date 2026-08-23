@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package space.nows.mcnows.gradle;
+package space.nows.gradle;
 
 import org.gradle.api.Plugin;
 import org.gradle.api.Project;
@@ -291,6 +291,6 @@ public final class NowsGradlePlugin implements Plugin<Project> {
         Project local = project.findProject(projectPath);
         project.getDependencies().add(configuration, local != null
                 ? local
-                : "space.nows.mcnows:" + artifactId + ":" + extension.getNowsVersion().get());
+                : "space.nows:" + artifactId + ":" + extension.getNowsVersion().get());
     }
 }

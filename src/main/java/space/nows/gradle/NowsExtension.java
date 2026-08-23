@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package space.nows.mcnows.gradle;
+package space.nows.gradle;
 
 import org.gradle.api.file.DirectoryProperty;
 import org.gradle.api.file.RegularFileProperty;

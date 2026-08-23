@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package space.nows.mcnows.gradle;
+package space.nows.gradle;
 
 import java.io.IOException;
 import java.io.InputStream;

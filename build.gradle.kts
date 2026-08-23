@@ -23,7 +23,7 @@ dependencies {
     if (rootRemapper != null) {
         implementation(rootRemapper)
     } else {
-        implementation("space.nows.mcnows:nows-remapper:${nowsVersion.get()}")
+        implementation("space.nows:nows-remapper:${nowsVersion.get()}")
     }
     implementation("com.google.code.gson:gson:2.14.0")
 }
@@ -68,8 +68,8 @@ tasks.processResources {
 gradlePlugin {
     plugins {
         create("nows") {
-            id = "space.nows.mcnows"
-            implementationClass = "space.nows.mcnows.gradle.NowsGradlePlugin"
+            id = "space.nows.gradle"
+            implementationClass = "space.nows.gradle.NowsGradlePlugin"
             displayName = "Nows Gradle Plugin"
             description = "Official Mojang mappings, Minecraft dev classpath and Nows mod tooling."
         }
