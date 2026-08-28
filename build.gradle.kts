@@ -26,6 +26,10 @@ dependencies {
         implementation("space.nows:nows-remapper:${nowsVersion.get()}")
     }
     implementation("com.google.code.gson:gson:2.14.0")
+    testImplementation(platform("org.junit:junit-bom:5.12.2"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testImplementation(gradleTestKit())
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
 val pluginDefaultsDir = layout.buildDirectory.dir("generated/plugin-defaults")
@@ -77,3 +81,7 @@ gradlePlugin {
 }
 
 tasks.jar { archiveBaseName.set("NowsGradlePlugin") }
+
+tasks.test {
+    useJUnitPlatform()
+}
