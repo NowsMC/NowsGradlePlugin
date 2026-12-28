@@ -76,7 +76,7 @@ class NowsGradlePluginTest {
                 plugins { id 'space.nows.gradle' }
                 version = '2.0'
                 repositories { clear(); maven { url = '%s' } } // keep the test offline
-                nows { modProperties.put('modId', 'example') }
+                nows { loader = false; modProperties.put('modId', 'example') }
                 tasks.register('printClasspath') {
                     def classpath = configurations.compileClasspath
                     dependsOn classpath
@@ -121,13 +121,36 @@ class NowsGradlePluginTest {
         write(project.resolve("settings.gradle"), "rootProject.name = 'example'");
         write(project.resolve("gradle.properties"),
                 "minecraft_version=1.0\nnows_manifest_url=" + manifest.toUri() + "\n");
-        write(project.resolve("build.gradle"), "plugins { id 'space.nows.gradle' }");
+        write(project.resolve("build.gradle"), "plugins { id 'space.nows.gradle' }\nnows { loader = false }");
 
         run(project, "nowsPrepareMinecraft");
 
         try (JarFile jar = new JarFile(project.resolve("build/nows/minecraft/1.0/client-dev.jar").toFile())) {
             assertNotNull(jar.getEntry("net/minecraft/Example.class"));
         }
+    }
+
+    @Test
+    void declaresTheNowsLoaderForAMod() throws Exception {
+        Path mojang = Files.createDirectories(temp.resolve("mojang"));
+        Path version = write(mojang.resolve("1.0.json"),
+                "{\"javaVersion\":{\"majorVersion\":" + Runtime.version().feature() + "},\"libraries\":[]}");
+        Path manifest = write(mojang.resolve("manifest.json"), """
+                {"versions":[{"id":"1.0","url":"%s","sha1":"%s"}]}
+                """.formatted(version.toUri(), sha1(version)));
+        Path project = temp.resolve("project");
+        write(project.resolve("settings.gradle"), "rootProject.name = 'example'");
+        write(project.resolve("gradle.properties"),
+                "minecraft_version=1.0\nnows_version=9.9.9\nnows_manifest_url=" + manifest.toUri() + "\n");
+        write(project.resolve("build.gradle"), """
+                plugins { id 'space.nows.gradle' }
+                repositories { clear() }
+                """);
+
+        String output = run(project, "dependencies", "--configuration", "compileClasspath").getOutput();
+
+        assertTrue(output.contains("space.nows.nows-loader:core:9.9.9"));
+        assertTrue(output.contains("space.nows.nows-loader.minecraft:adapter-1.0:9.9.9"));
     }
 
     private BuildResult run(Path project, String... arguments) {
