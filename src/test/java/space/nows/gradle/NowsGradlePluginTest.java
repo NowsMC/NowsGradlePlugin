@@ -27,6 +27,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.HexFormat;
+import java.util.UUID;
 import java.util.jar.JarFile;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
@@ -39,6 +40,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** Runs real builds against a fake, local copy of Mojang's metadata. */
 class NowsGradlePluginTest {
     @TempDir Path temp;
+
+    /** One home for every test, so they share a single Gradle daemon and no daemon locks {@link #temp}. */
+    private static final Path TEST_KIT = Path.of(System.getProperty("java.io.tmpdir"), "nows-gradle-testkit");
+
+    /** Unique, because the plugin caches Minecraft per version id in that shared home. */
+    private final String minecraft = "test-" + UUID.randomUUID();
 
     @Test
     void buildsAgainstPreparedMinecraftAndItsLibraries() throws Exception {
@@ -60,8 +67,8 @@ class NowsGradlePluginTest {
                    {"name":"example:blocked:1.0","rules":[{"action":"disallow"}]}]}
                 """.formatted(Runtime.version().feature(), client.toUri(), sha1(client)));
         Path manifest = write(mojang.resolve("manifest.json"), """
-                {"versions":[{"id":"1.0","url":"%s","sha1":"%s"}]}
-                """.formatted(version.toUri(), sha1(version)));
+                {"versions":[{"id":"%s","url":"%s","sha1":"%s"}]}
+                """.formatted(minecraft, version.toUri(), sha1(version)));
         write(temp.resolve("repo/example/library/1.0/library-1.0.pom"), """
                 <project><modelVersion>4.0.0</modelVersion>
                 <groupId>example</groupId><artifactId>library</artifactId><version>1.0</version></project>
@@ -71,7 +78,7 @@ class NowsGradlePluginTest {
         Path project = temp.resolve("project");
         write(project.resolve("settings.gradle"), "rootProject.name = 'example'");
         write(project.resolve("gradle.properties"),
-                "minecraft_version=1.0\nnows_manifest_url=" + manifest.toUri() + "\n");
+                "minecraft_version=" + minecraft + "\nnows_manifest_url=" + manifest.toUri() + "\n");
         write(project.resolve("build.gradle"), """
                 plugins { id 'space.nows.gradle' }
                 version = '2.0'
@@ -92,7 +99,7 @@ class NowsGradlePluginTest {
         assertEquals(TaskOutcome.SUCCESS, result.task(":nowsPrepareMinecraft").getOutcome());
         assertTrue(result.getOutput().contains("CP client-dev.jar"));
         assertTrue(result.getOutput().contains("CP library-1.0.jar"));
-        assertEquals("mod id=\"example\" version=\"2.0\" minecraft=\"1.0\"",
+        assertEquals("mod id=\"example\" version=\"2.0\" minecraft=\"" + minecraft + "\"",
                 Files.readString(project.resolve("build/resources/main/nows.mod.kdl")).trim());
         assertEquals(TaskOutcome.UP_TO_DATE,
                 run(project, "build", "--offline").task(":nowsPrepareMinecraft").getOutcome());
@@ -114,18 +121,18 @@ class NowsGradlePluginTest {
                 """.formatted(Runtime.version().feature(),
                 client.toUri(), sha1(client), mappings.toUri(), sha1(mappings)));
         Path manifest = write(temp.resolve("manifest.json"), """
-                {"versions":[{"id":"1.0","url":"%s","sha1":"%s"}]}
-                """.formatted(version.toUri(), sha1(version)));
+                {"versions":[{"id":"%s","url":"%s","sha1":"%s"}]}
+                """.formatted(minecraft, version.toUri(), sha1(version)));
 
         Path project = temp.resolve("project");
         write(project.resolve("settings.gradle"), "rootProject.name = 'example'");
         write(project.resolve("gradle.properties"),
-                "minecraft_version=1.0\nnows_manifest_url=" + manifest.toUri() + "\n");
+                "minecraft_version=" + minecraft + "\nnows_manifest_url=" + manifest.toUri() + "\n");
         write(project.resolve("build.gradle"), "plugins { id 'space.nows.gradle' }\nnows { loader = false }");
 
         run(project, "nowsPrepareMinecraft");
 
-        try (JarFile jar = new JarFile(project.resolve("build/nows/minecraft/1.0/client-dev.jar").toFile())) {
+        try (JarFile jar = new JarFile(project.resolve("build/nows/minecraft/" + minecraft + "/client-dev.jar").toFile())) {
             assertNotNull(jar.getEntry("net/minecraft/Example.class"));
         }
     }
@@ -136,12 +143,12 @@ class NowsGradlePluginTest {
         Path version = write(mojang.resolve("1.0.json"),
                 "{\"javaVersion\":{\"majorVersion\":" + Runtime.version().feature() + "},\"libraries\":[]}");
         Path manifest = write(mojang.resolve("manifest.json"), """
-                {"versions":[{"id":"1.0","url":"%s","sha1":"%s"}]}
-                """.formatted(version.toUri(), sha1(version)));
+                {"versions":[{"id":"%s","url":"%s","sha1":"%s"}]}
+                """.formatted(minecraft, version.toUri(), sha1(version)));
         Path project = temp.resolve("project");
         write(project.resolve("settings.gradle"), "rootProject.name = 'example'");
         write(project.resolve("gradle.properties"),
-                "minecraft_version=1.0\nnows_version=9.9.9\nnows_manifest_url=" + manifest.toUri() + "\n");
+                "minecraft_version=" + minecraft + "\nnows_version=9.9.9\nnows_manifest_url=" + manifest.toUri() + "\n");
         write(project.resolve("build.gradle"), """
                 plugins { id 'space.nows.gradle' }
                 repositories { clear() }
@@ -150,17 +157,19 @@ class NowsGradlePluginTest {
         String output = run(project, "dependencies", "--configuration", "compileClasspath").getOutput();
 
         assertTrue(output.contains("space.nows.nows-loader:core:9.9.9"));
-        assertTrue(output.contains("space.nows.nows-loader.minecraft:adapter-1.0:9.9.9"));
+        assertTrue(output.contains("space.nows.nows-loader.minecraft:adapter-" + minecraft + ":9.9.9"));
     }
 
     private BuildResult run(Path project, String... arguments) {
-        String[] all = new String[arguments.length + 2];
+        String[] all = new String[arguments.length + 3];
         System.arraycopy(arguments, 0, all, 0, arguments.length);
         all[arguments.length] = "--configuration-cache";
         all[arguments.length + 1] = "--stacktrace";
+        // File system watching keeps handles open on Windows, which breaks @TempDir cleanup.
+        all[arguments.length + 2] = "--no-watch-fs";
         return GradleRunner.create()
                 .withProjectDir(project.toFile())
-                .withTestKitDir(temp.resolve("testkit").toFile())
+                .withTestKitDir(TEST_KIT.toFile())
                 .withPluginClasspath()
                 .withArguments(all)
                 .build();
