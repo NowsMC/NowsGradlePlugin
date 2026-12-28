@@ -16,40 +16,139 @@
 
 package space.nows.gradle;
 
-import org.gradle.api.Project;
-import org.gradle.api.Task;
-import org.gradle.api.plugins.JavaPlugin;
-import org.gradle.api.tasks.TaskProvider;
-import org.gradle.api.tasks.compile.JavaCompile;
-import org.gradle.testfixtures.ProjectBuilder;
+import org.gradle.testkit.runner.BuildResult;
+import org.gradle.testkit.runner.GradleRunner;
+import org.gradle.testkit.runner.TaskOutcome;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.util.HexFormat;
+import java.util.jar.JarFile;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
+import javax.tools.ToolProvider;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/** Runs real builds against a fake, local copy of Mojang's metadata. */
 class NowsGradlePluginTest {
+    @TempDir Path temp;
+
     @Test
-    void registersMinecraftPreparationBeforeJavaCompilation() {
-        Project project = ProjectBuilder.builder()
-                .withName("Example Mod")
+    void buildsAgainstPreparedMinecraftAndItsLibraries() throws Exception {
+        Path mojang = Files.createDirectories(temp.resolve("mojang"));
+        Path client = mojang.resolve("client.jar");
+        try (JarOutputStream jar = new JarOutputStream(Files.newOutputStream(client))) {
+            // Named entries make the plugin skip remapping, as with new releases.
+            for (String name : new String[]{"net/minecraft/client/Minecraft.class", "net/minecraft/client/main/Main.class"}) {
+                jar.putNextEntry(new JarEntry(name));
+                jar.closeEntry();
+            }
+        }
+        Path version = write(mojang.resolve("1.0.json"), """
+                {"javaVersion":{"majorVersion":%d},
+                 "downloads":{"client":{"url":"%s","sha1":"%s"}},
+                 "libraries":[
+                   {"name":"example:library:1.0"},
+                   {"name":"example:natives:1.0:natives-linux"},
+                   {"name":"example:blocked:1.0","rules":[{"action":"disallow"}]}]}
+                """.formatted(Runtime.version().feature(), client.toUri(), sha1(client)));
+        Path manifest = write(mojang.resolve("manifest.json"), """
+                {"versions":[{"id":"1.0","url":"%s","sha1":"%s"}]}
+                """.formatted(version.toUri(), sha1(version)));
+        write(temp.resolve("repo/example/library/1.0/library-1.0.pom"), """
+                <project><modelVersion>4.0.0</modelVersion>
+                <groupId>example</groupId><artifactId>library</artifactId><version>1.0</version></project>
+                """);
+        new JarOutputStream(Files.newOutputStream(temp.resolve("repo/example/library/1.0/library-1.0.jar"))).close();
+
+        Path project = temp.resolve("project");
+        write(project.resolve("settings.gradle"), "rootProject.name = 'example'");
+        write(project.resolve("gradle.properties"),
+                "minecraft_version=1.0\nnows_manifest_url=" + manifest.toUri() + "\n");
+        write(project.resolve("build.gradle"), """
+                plugins { id 'space.nows.gradle' }
+                version = '2.0'
+                repositories { clear(); maven { url = '%s' } } // keep the test offline
+                nows { modProperties.put('modId', 'example') }
+                tasks.register('printClasspath') {
+                    def classpath = configurations.compileClasspath
+                    dependsOn classpath
+                    doLast { classpath.files.each { println 'CP ' + it.name } }
+                }
+                """.formatted(temp.resolve("repo").toUri()));
+        write(project.resolve("src/main/java/Example.java"), "public class Example {}");
+        write(project.resolve("src/main/resources/nows.mod.kdl"),
+                "mod id=\"${modId}\" version=\"${version}\" minecraft=\"${minecraftVersion}\"\n");
+
+        BuildResult result = run(project, "build", "printClasspath");
+
+        assertEquals(TaskOutcome.SUCCESS, result.task(":nowsPrepareMinecraft").getOutcome());
+        assertTrue(result.getOutput().contains("CP client-dev.jar"));
+        assertTrue(result.getOutput().contains("CP library-1.0.jar"));
+        assertEquals("mod id=\"example\" version=\"2.0\" minecraft=\"1.0\"",
+                Files.readString(project.resolve("build/resources/main/nows.mod.kdl")).trim());
+        assertEquals(TaskOutcome.UP_TO_DATE,
+                run(project, "build", "--offline").task(":nowsPrepareMinecraft").getOutcome());
+    }
+
+    @Test
+    void remapsAnObfuscatedClientWithOfficialMappings() throws Exception {
+        Path source = write(temp.resolve("obf/a.java"), "public class a {}");
+        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null, "--release", "17", source.toString()));
+        Path client = temp.resolve("client.jar");
+        try (JarOutputStream jar = new JarOutputStream(Files.newOutputStream(client))) {
+            jar.putNextEntry(new JarEntry("a.class"));
+            Files.copy(temp.resolve("obf/a.class"), jar);
+        }
+        Path mappings = write(temp.resolve("mappings.txt"), "net.minecraft.Example -> a:\n");
+        Path version = write(temp.resolve("1.0.json"), """
+                {"javaVersion":{"majorVersion":%d},"libraries":[],
+                 "downloads":{"client":{"url":"%s","sha1":"%s"},"client_mappings":{"url":"%s","sha1":"%s"}}}
+                """.formatted(Runtime.version().feature(),
+                client.toUri(), sha1(client), mappings.toUri(), sha1(mappings)));
+        Path manifest = write(temp.resolve("manifest.json"), """
+                {"versions":[{"id":"1.0","url":"%s","sha1":"%s"}]}
+                """.formatted(version.toUri(), sha1(version)));
+
+        Path project = temp.resolve("project");
+        write(project.resolve("settings.gradle"), "rootProject.name = 'example'");
+        write(project.resolve("gradle.properties"),
+                "minecraft_version=1.0\nnows_manifest_url=" + manifest.toUri() + "\n");
+        write(project.resolve("build.gradle"), "plugins { id 'space.nows.gradle' }");
+
+        run(project, "nowsPrepareMinecraft");
+
+        try (JarFile jar = new JarFile(project.resolve("build/nows/minecraft/1.0/client-dev.jar").toFile())) {
+            assertNotNull(jar.getEntry("net/minecraft/Example.class"));
+        }
+    }
+
+    private BuildResult run(Path project, String... arguments) {
+        String[] all = new String[arguments.length + 2];
+        System.arraycopy(arguments, 0, all, 0, arguments.length);
+        all[arguments.length] = "--configuration-cache";
+        all[arguments.length + 1] = "--stacktrace";
+        return GradleRunner.create()
+                .withProjectDir(project.toFile())
+                .withTestKitDir(temp.resolve("testkit").toFile())
+                .withPluginClasspath()
+                .withArguments(all)
                 .build();
+    }
 
-        project.getPluginManager().apply(NowsGradlePlugin.class);
+    private static Path write(Path file, String content) throws IOException {
+        Files.createDirectories(file.getParent());
+        return Files.writeString(file, content);
+    }
 
-        NowsExtension extension = project.getExtensions().getByType(NowsExtension.class);
-        assertEquals("26.2", extension.getMinecraftVersion().get());
-        assertEquals(25, extension.getJavaRelease().get());
-        assertEquals("example_mod", extension.getModId().get());
-        Task prepareMinecraft = project.getTasks().getByName("nowsPrepareMinecraft");
-        assertNotNull(prepareMinecraft);
-        assertNotNull(project.getTasks().findByName("installMod"));
-        assertTrue(project.getPluginManager().hasPlugin("java"));
-
-        TaskProvider<JavaCompile> compileJava = project.getTasks()
-                .named(JavaPlugin.COMPILE_JAVA_TASK_NAME, JavaCompile.class);
-        assertTrue(compileJava.get().getTaskDependencies()
-                .getDependencies(compileJava.get())
-                .contains(prepareMinecraft));
+    private static String sha1(Path file) throws Exception {
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(Files.readAllBytes(file)));
     }
 }
