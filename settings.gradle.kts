@@ -7,5 +7,3 @@ pluginManagement {
 }
 
 rootProject.name = "NowsGradlePlugin"
-
-includeBuild("../NowsRemapper")
