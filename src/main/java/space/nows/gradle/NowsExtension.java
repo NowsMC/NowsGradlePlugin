@@ -19,17 +19,23 @@ package space.nows.gradle;
 import org.gradle.api.provider.MapProperty;
 import org.gradle.api.provider.Property;
 
-/** The {@code nows { }} block. Loader and library dependencies belong in {@code dependencies { }}. */
+/** The {@code nows { }} block. */
 public abstract class NowsExtension {
     /** Required. Falls back to the {@code minecraft_version} Gradle property. */
     public abstract Property<String> getMinecraftVersion();
 
+    /** Nows loader version. Falls back to the {@code nows_version} Gradle property, then 12.0.0. */
+    public abstract Property<String> getNowsVersion();
+
+    /**
+     * Adds the Nows loader, its integrations, the Minecraft adapter and annotation processors.
+     * Only the Nows build itself should turn this off.
+     */
+    public abstract Property<Boolean> getLoader();
+
     /** Defaults to the Java version Mojang lists for the Minecraft version, but at least 17. */
     public abstract Property<Integer> getJavaRelease();
 
-    /**
-     * Extra {@code ${name}} values for {@code nows.mod.kdl}.
-     * {@code minecraftVersion} and {@code version} are always available.
-     */
+    /** Extra or replacement {@code ${name}} values for {@code nows.mod.kdl}. */
     public abstract MapProperty<String, String> getModProperties();
 }
