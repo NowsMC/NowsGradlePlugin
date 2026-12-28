@@ -25,7 +25,7 @@ final class NowsGradlePluginDefaults {
     }
 
     static String nowsVersion() {
-        return property("nows.version", "development");
+        return property("nows.version", "12.0.0");
     }
 
     static String gebCoreVersion() {
@@ -46,6 +46,10 @@ final class NowsGradlePluginDefaults {
 
     static String moshiVersion() {
         return property("moshi.version", "1.15.2");
+    }
+
+    static String kdl4jVersion() {
+        return property("kdl4j.version", "1.0.1");
     }
 
     static String brigadierVersion() {
