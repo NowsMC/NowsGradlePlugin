@@ -1,6 +1,7 @@
 plugins {
     `java-gradle-plugin`
     `maven-publish`
+    signing
 }
 
 group = "space.nows"
@@ -41,6 +42,13 @@ publishing {
             name = "PublishingMaven"
             url = uri(layout.projectDirectory.dir(".publishing/maven"))
         }
+    }
+}
+
+if (hasProperty("signing.gnupg.keyName")) {
+    signing {
+        useGpgCmd()
+        sign(publishing.publications)
     }
 }
 
