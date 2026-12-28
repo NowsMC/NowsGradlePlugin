@@ -21,10 +21,13 @@ import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.file.DirectoryProperty;
 import org.gradle.api.file.RegularFileProperty;
 import org.gradle.api.provider.Property;
+import org.gradle.api.tasks.Classpath;
 import org.gradle.api.tasks.Input;
 import org.gradle.api.tasks.InputFile;
 import org.gradle.api.tasks.InputFiles;
 import org.gradle.api.tasks.Internal;
+import org.gradle.api.tasks.PathSensitive;
+import org.gradle.api.tasks.PathSensitivity;
 import org.gradle.api.tasks.TaskAction;
 import org.gradle.work.DisableCachingByDefault;
 
@@ -45,8 +48,12 @@ public abstract class PrepareRunTask extends DefaultTask {
     @Input public abstract Property<String> getManifestUrl();
     @Input public abstract Property<String> getResourcesUrl();
     @Input public abstract Property<String> getModFileName();
-    @InputFile public abstract RegularFileProperty getModJar();
-    @InputFiles public abstract ConfigurableFileCollection getNativeJars();
+    @InputFile
+    @PathSensitive(PathSensitivity.NONE)
+    public abstract RegularFileProperty getModJar();
+    @InputFiles
+    @Classpath
+    public abstract ConfigurableFileCollection getNativeJars();
     @Internal public abstract RegularFileProperty getCacheDirectory();
     @Internal public abstract Property<Boolean> getOffline();
     @Internal public abstract DirectoryProperty getRunDirectory();
