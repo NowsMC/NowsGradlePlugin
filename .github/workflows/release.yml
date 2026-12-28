@@ -16,7 +16,6 @@ on:
         required: true
         default: true
 
-# One release at a time, because releases share maven-metadata.xml
 concurrency:
   group: nows-gradle-plugin-release
   cancel-in-progress: false
