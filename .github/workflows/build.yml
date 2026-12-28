@@ -13,10 +13,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: NowsMC/NowsRemapper
+          path: NowsRemapper
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
       - name: Build and validate plugin
-        run: ./gradlew clean build validatePlugins
+        run: ./gradlew clean build validatePlugins -Pnows_remapper_dir=NowsRemapper
