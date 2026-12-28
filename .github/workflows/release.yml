@@ -9,7 +9,7 @@ on:
       version:
         description: Version (must match gradle.properties)
         required: true
-        default: "1.0.0"
+        default: "2.0.0"
       dry_run:
         description: Simulate B2 uploads without modifying the bucket
         type: boolean
