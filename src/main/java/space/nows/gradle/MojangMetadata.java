@@ -36,6 +36,10 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 /** Reads Mojang's version metadata and keeps verified downloads in the Gradle user home. */
 record MojangMetadata(Path cacheDirectory, String manifestUrl, boolean offline, boolean refresh) {
@@ -58,6 +62,75 @@ record MojangMetadata(Path cacheDirectory, String manifestUrl, boolean offline, 
             }
         }
         return new ArrayList<>(result);
+    }
+
+    /** Everything needed to run the game, including native classifier artifacts (1.19 and newer). */
+    List<String> runtimeLibraries(String version) {
+        LinkedHashSet<String> result = new LinkedHashSet<>();
+        for (Object entry : (List<?>) versionJson(version).get("libraries")) {
+            Map<?, ?> library = (Map<?, ?>) entry;
+            Map<?, ?> downloads = (Map<?, ?>) library.get("downloads");
+            boolean hasJar = downloads == null || downloads.containsKey("artifact");
+            if (hasJar && allowed((List<?>) library.get("rules"))) {
+                result.add((String) library.get("name"));
+            }
+        }
+        return new ArrayList<>(result);
+    }
+
+    /** Native JARs that have to be extracted before launch (older than 1.19). */
+    List<String> nativeLibraries(String version) {
+        LinkedHashSet<String> result = new LinkedHashSet<>();
+        for (Object entry : (List<?>) versionJson(version).get("libraries")) {
+            Map<?, ?> library = (Map<?, ?>) entry;
+            Map<?, ?> natives = (Map<?, ?>) library.get("natives");
+            if (natives == null || !allowed((List<?>) library.get("rules"))) {
+                continue;
+            }
+            String classifier = (String) natives.get(os());
+            if (classifier != null) {
+                result.add(library.get("name") + ":" + classifier.replace("${arch}", "64"));
+            }
+        }
+        return new ArrayList<>(result);
+    }
+
+    String assetIndexId(String version) {
+        return (String) ((Map<?, ?>) versionJson(version).get("assetIndex")).get("id");
+    }
+
+    /** Downloads the asset index and every missing object into {@code cache/assets}. */
+    Path downloadAssets(String version, String resourcesUrl) {
+        Map<?, ?> index = (Map<?, ?>) versionJson(version).get("assetIndex");
+        Path assets = cacheDirectory.resolve("assets");
+        Path indexFile = assets.resolve("indexes").resolve(index.get("id") + ".json");
+        String indexSha1 = (String) index.get("sha1");
+        if (!Files.isRegularFile(indexFile) || !sha1(indexFile).equalsIgnoreCase(indexSha1)) {
+            fetch((String) index.get("url"), indexFile, indexSha1);
+        }
+        ExecutorService pool = Executors.newFixedThreadPool(8);
+        try {
+            List<Future<?>> pending = new ArrayList<>();
+            for (Object value : ((Map<?, ?>) parse(indexFile).get("objects")).values()) {
+                String hash = (String) ((Map<?, ?>) value).get("hash");
+                String relative = hash.substring(0, 2) + "/" + hash;
+                Path target = assets.resolve("objects").resolve(relative);
+                if (!Files.isRegularFile(target)) {
+                    pending.add(pool.submit(() -> fetch(resourcesUrl + relative, target, hash)));
+                }
+            }
+            for (Future<?> future : pending) {
+                future.get();
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new GradleException("Interrupted while downloading assets", e);
+        } catch (ExecutionException e) {
+            throw new GradleException("Could not download Minecraft assets", e.getCause());
+        } finally {
+            pool.shutdownNow();
+        }
+        return assets;
     }
 
     Path download(String version, String key, String fileName) {
@@ -119,8 +192,7 @@ record MojangMetadata(Path cacheDirectory, String manifestUrl, boolean offline, 
         if (rules == null) {
             return true;
         }
-        String name = System.getProperty("os.name").toLowerCase(Locale.ROOT);
-        String current = name.contains("win") ? "windows" : name.contains("mac") ? "osx" : "linux";
+        String current = os();
         boolean allowed = false;
         for (Object entry : rules) {
             Map<?, ?> rule = (Map<?, ?>) entry;
@@ -130,6 +202,12 @@ record MojangMetadata(Path cacheDirectory, String manifestUrl, boolean offline, 
             }
         }
         return allowed;
+    }
+
+    static String os() {
+        String name = System.getProperty("os.name").toLowerCase(Locale.ROOT);
+        // "darwin" contains "win", so macOS is checked first.
+        return name.contains("mac") || name.contains("darwin") ? "osx" : name.contains("win") ? "windows" : "linux";
     }
 
     private static Map<?, ?> parse(Path json) {
